@@ -39,8 +39,3 @@ func Init(dbFile string) error {
 
 	return nil
 }
-
-// DB возвращает указатель на открытую базу — пригодится pkg/api в следующем шаге.
-func DB() *sql.DB {
-	return db
-}

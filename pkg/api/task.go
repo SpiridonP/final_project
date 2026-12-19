@@ -1,12 +1,133 @@
 package api
 
-import "net/http"
+import (
+	"encoding/json"
+	"final_project/pkg/db"
+	"final_project/pkg/nextdate"
+	"io"
+	"net/http"
+	"time"
+)
 
 // taskHandler — точка входа для /api/task, раздаёт работу по методам
 func taskHandler(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPost:
 		addTaskHandler(w, r)
-	// сюда на следующих шагах добавим GET, PUT, DELETE
+	case http.MethodGet:
+		getTaskHandler(w, r)
+	case http.MethodPut:
+		updateTaskHandler(w, r)
+	case http.MethodDelete:
+		deleteTaskHandler(w, r)
+	}
+}
+
+// getTaskHandler — GET /api/task?id=<идентификатор>
+func getTaskHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		return
+	}
+
+	task, err := db.GetTask(id)
+	if err != nil {
+		writeJson(w, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJson(w, task)
+}
+
+// updateTaskHandler — PUT /api/task
+func updateTaskHandler(w http.ResponseWriter, r *http.Request) {
+	var task db.Task
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJson(w, map[string]string{"error": "не удалось прочитать тело запроса"})
+		return
+	}
+	if err := json.Unmarshal(body, &task); err != nil {
+		writeJson(w, map[string]string{"error": "некорректный JSON: " + err.Error()})
+		return
+	}
+
+	if task.ID == "" {
+		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		return
+	}
+	if task.Title == "" {
+		writeJson(w, map[string]string{"error": "Не указан заголовок задачи"})
+		return
+	}
+	if _, err := time.Parse("20060102", task.Date); err != nil {
+		writeJson(w, map[string]string{"error": "дата представлена в неверном формате"})
+		return
+	}
+
+	if err := db.UpdateTask(&task); err != nil {
+		writeJson(w, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJson(w, map[string]string{})
+}
+
+// deleteTaskHandler — DELETE /api/task?id=<идентификатор>
+func deleteTaskHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		return
+	}
+
+	if err := db.DeleteTask(id); err != nil {
+		writeJson(w, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJson(w, map[string]string{})
+}
+
+// doneHandler — POST /api/task/done?id=<идентификатор>
+func doneHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		return
+	}
+
+	task, err := db.GetTask(id)
+	if err != nil {
+		writeJson(w, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if task.Repeat == "" {
+		// одноразовая задача — удаляем
+		if err := db.DeleteTask(id); err != nil {
+			writeJson(w, map[string]string{"error": err.Error()})
+			return
+		}
+	 	} else {
+		// периодическая — считаем следующую дату и обновляем
+		now := time.Now().Format(nextdate.DateFormat)
+		next := task.Date
+		for {
+			next, err = nextdate.NextDate(time.Now(), next, task.Repeat)
+			if err != nil {
+				writeJson(w, map[string]string{"error": err.Error()})
+				return
+			}
+			if next > now {
+				break
+			}
+		}
+		if err := db.UpdateDate(next, id); err != nil {
+			writeJson(w, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 }
