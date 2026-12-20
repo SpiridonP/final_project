@@ -30,7 +30,6 @@ func Init(dbFile string) error {
 		return err
 	}
 
-	// Схема выполняется при каждом запуске — IF NOT EXISTS делает это безопасным
 	if _, err := db.Exec(schema); err != nil {
 		return err
 	}

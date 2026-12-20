@@ -27,9 +27,7 @@ func AddTask(task *Task) (int64, error) {
 	return id, err
 }
 
-// Tasks возвращает список ближайших задач (до limit штук), отсортированных по дате.
 func Tasks(limit int) ([]*Task, error) {
-	// Готовим слайс сразу, а не nil — иначе JSON вернёт "tasks":null
 	tasks := make([]*Task, 0)
 
 	rows, err := db.Query(`SELECT id, date, title, comment, repeat
@@ -49,7 +47,6 @@ func Tasks(limit int) ([]*Task, error) {
 		tasks = append(tasks, t)
 	}
 
-	// Проверяем ошибки итерации — они могли всплыть при обходе строк
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -57,7 +54,6 @@ func Tasks(limit int) ([]*Task, error) {
 	return tasks, nil
 }
 
-// GetTask возвращает задачу по её id.
 func GetTask(id string) (*Task, error) {
 	t := &Task{}
 

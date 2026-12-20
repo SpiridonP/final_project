@@ -7,17 +7,13 @@ import (
 	"final_project/pkg/nextdate"
 )
 
-// Формат даты — константа, чтобы не дублировать строку по всему коду
 const DateFormat = "20060102"
 
-// nextDayHandler обрабатывает GET /api/nextdate?now=<20060102>&date=<20060102>&repeat=<правило>
 func nextDayHandler(w http.ResponseWriter, r *http.Request) {
-	// ФормValue работает и для GET-параметров из строки запроса
 	nowStr := r.FormValue("now")
 	dateStr := r.FormValue("date")
 	repeat := r.FormValue("repeat")
 
-	// Если now не передан — берём текущую дату
 	var now time.Time
 	var err error
 	if nowStr == "" {

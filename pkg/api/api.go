@@ -5,8 +5,6 @@ import (
 	"net/http"
 )
 
-// Init регистрирует все API-обработчики.
-// Вызывается из server.Start() до запуска сервера.
 func Init() {
 	http.HandleFunc("/api/nextdate", nextDayHandler)
 	http.HandleFunc("/api/task", taskHandler)

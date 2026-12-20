@@ -6,13 +6,11 @@ import (
 	"net/http"
 )
 
-// Хендлер-функция — для неё HandleFunc
 
 
 func Start() {
-	api.Init() // регистрируем API-обработчики ДО запуска сервера
+	api.Init()
 
-	// Файловый сервер — это объект, поэтому Handle
 	http.Handle("/", http.FileServer(http.Dir("./web")))
 	fmt.Println("Запрос пошел")
 
