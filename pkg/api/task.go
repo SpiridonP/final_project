@@ -67,6 +67,14 @@ func updateTaskHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Проверяем правило повторения, если оно указано
+	if task.Repeat != "" {
+		if _, err := nextdate.NextDate(time.Now(), task.Date, task.Repeat); err != nil {
+			writeJson(w, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
 	if err := db.UpdateTask(&task); err != nil {
 		writeJson(w, map[string]string{"error": err.Error()})
 		return
@@ -111,9 +119,9 @@ func doneHandler(w http.ResponseWriter, r *http.Request) {
 			writeJson(w, map[string]string{"error": err.Error()})
 			return
 		}
-	 	} else {
+	} else {
 		// периодическая — считаем следующую дату и обновляем
-		now := time.Now().Format(nextdate.DateFormat)
+		now := time.Now().Format("20060102")
 		next := task.Date
 		for {
 			next, err = nextdate.NextDate(time.Now(), next, task.Repeat)
@@ -130,4 +138,7 @@ func doneHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+
+	// вот эта строчка и была потеряна — она отправляет {} клиенту
+	writeJson(w, map[string]string{})
 }

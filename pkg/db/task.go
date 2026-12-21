@@ -122,3 +122,51 @@ func UpdateDate(next string, id string) error {
 	}
 	return nil
 }
+
+// TasksBySearch ищет задачи по подстроке в title и comment.
+func TasksBySearch(search string, limit int) ([]*Task, error) {
+	s := "%" + search + "%"
+
+	tasks := make([]*Task, 0)
+	rows, err := db.Query(`SELECT id, date, title, comment, repeat
+		FROM scheduler
+		WHERE title LIKE ? OR comment LIKE ?
+		ORDER BY date ASC
+		LIMIT ?`, s, s, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		t := &Task{}
+		if err := rows.Scan(&t.ID, &t.Date, &t.Title, &t.Comment, &t.Repeat); err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, rows.Err()
+}
+
+// TasksByDate возвращает задачи с точной датой.
+func TasksByDate(date string, limit int) ([]*Task, error) {
+	tasks := make([]*Task, 0)
+	rows, err := db.Query(`SELECT id, date, title, comment, repeat
+		FROM scheduler
+		WHERE date = ?
+		ORDER BY date ASC
+		LIMIT ?`, date, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		t := &Task{}
+		if err := rows.Scan(&t.ID, &t.Date, &t.Title, &t.Comment, &t.Repeat); err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, rows.Err()
+}

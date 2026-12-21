@@ -29,6 +29,14 @@ func addTaskHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Проверяем правило повторения, если оно указано
+	if task.Repeat != "" {
+		if _, err := nextdate.NextDate(time.Now(), task.Date, task.Repeat); err != nil {
+			writeJson(w, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
 	// Добавляем в базу
 	id, err := db.AddTask(&task)
 	if err != nil {
@@ -38,6 +46,7 @@ func addTaskHandler(w http.ResponseWriter, r *http.Request) {
 
 	writeJson(w, map[string]string{"id": fmt.Sprintf("%d", id)})
 }
+
 
 // checkDate проверяет и при необходимости исправляет дату задачи
 func checkDate(task *db.Task) error {
