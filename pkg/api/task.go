@@ -1,12 +1,15 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
-	"final_project/pkg/db"
-	"final_project/pkg/nextdate"
+	"errors"
 	"io"
 	"net/http"
 	"time"
+
+	"final_project/pkg/db"
+	"final_project/pkg/nextdate"
 )
 
 // taskHandler — точка входа для /api/task, раздаёт работу по методам
@@ -20,6 +23,8 @@ func taskHandler(w http.ResponseWriter, r *http.Request) {
 		updateTaskHandler(w, r)
 	case http.MethodDelete:
 		deleteTaskHandler(w, r)
+	default:
+		writeJson(w, http.StatusMethodNotAllowed, map[string]string{"error": "метод не поддерживается"})
 	}
 }
 
@@ -27,17 +32,21 @@ func taskHandler(w http.ResponseWriter, r *http.Request) {
 func getTaskHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор"})
 		return
 	}
 
 	task, err := db.GetTask(id)
 	if err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJson(w, http.StatusNotFound, map[string]string{"error": "задача не найдена"})
+		} else {
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
 		return
 	}
 
-	writeJson(w, task)
+	writeJson(w, http.StatusOK, task)
 }
 
 // updateTaskHandler — PUT /api/task
@@ -46,77 +55,89 @@ func updateTaskHandler(w http.ResponseWriter, r *http.Request) {
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		writeJson(w, map[string]string{"error": "не удалось прочитать тело запроса"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "не удалось прочитать тело запроса"})
 		return
 	}
 	if err := json.Unmarshal(body, &task); err != nil {
-		writeJson(w, map[string]string{"error": "некорректный JSON: " + err.Error()})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "некорректный JSON: " + err.Error()})
 		return
 	}
 
 	if task.ID == "" {
-		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор"})
 		return
 	}
 	if task.Title == "" {
-		writeJson(w, map[string]string{"error": "Не указан заголовок задачи"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан заголовок задачи"})
 		return
 	}
 	if _, err := time.Parse("20060102", task.Date); err != nil {
-		writeJson(w, map[string]string{"error": "дата представлена в неверном формате"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "дата представлена в неверном формате"})
 		return
 	}
 
 	// Проверяем правило повторения, если оно указано
 	if task.Repeat != "" {
 		if _, err := nextdate.NextDate(time.Now(), task.Date, task.Repeat); err != nil {
-			writeJson(w, map[string]string{"error": err.Error()})
+			writeJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 	}
 
 	if err := db.UpdateTask(&task); err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJson(w, http.StatusNotFound, map[string]string{"error": "задача не найдена"})
+		} else {
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
 		return
 	}
 
-	writeJson(w, map[string]string{})
+	writeJson(w, http.StatusOK, map[string]string{})
 }
 
 // deleteTaskHandler — DELETE /api/task?id=<идентификатор>
 func deleteTaskHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор"})
 		return
 	}
 
 	if err := db.DeleteTask(id); err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJson(w, http.StatusNotFound, map[string]string{"error": "задача не найдена"})
+		} else {
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
 		return
 	}
 
-	writeJson(w, map[string]string{})
+	writeJson(w, http.StatusOK, map[string]string{})
 }
 
 // doneHandler — POST /api/task/done?id=<идентификатор>
 func doneHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор"})
 		return
 	}
 
 	task, err := db.GetTask(id)
 	if err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJson(w, http.StatusNotFound, map[string]string{"error": "задача не найдена"})
+		} else {
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
 		return
 	}
 
 	if task.Repeat == "" {
 		// одноразовая задача — удаляем
 		if err := db.DeleteTask(id); err != nil {
-			writeJson(w, map[string]string{"error": err.Error()})
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 	} else {
@@ -126,7 +147,7 @@ func doneHandler(w http.ResponseWriter, r *http.Request) {
 		for {
 			next, err = nextdate.NextDate(time.Now(), next, task.Repeat)
 			if err != nil {
-				writeJson(w, map[string]string{"error": err.Error()})
+				writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 				return
 			}
 			if next > now {
@@ -134,11 +155,10 @@ func doneHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := db.UpdateDate(next, id); err != nil {
-			writeJson(w, map[string]string{"error": err.Error()})
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 	}
 
-	// вот эта строчка и была потеряна — она отправляет {} клиенту
-	writeJson(w, map[string]string{})
+	writeJson(w, http.StatusOK, map[string]string{})
 }

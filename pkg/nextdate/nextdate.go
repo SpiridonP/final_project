@@ -3,6 +3,7 @@ package nextdate
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,7 +83,7 @@ func NextDate(now time.Time, dstart, repeat string) (string, error) {
 			if wd == 0 {
 				wd = 7 // в Go воскресенье = 0, а в правиле w = 7
 			}
-			if !contains(weekdays, wd) {
+			if !slices.Contains(weekdays, wd) {
 				continue
 			}
 			if AfterNow(date, now) {
@@ -118,7 +119,7 @@ func nextByMonth(start, now time.Time, days []int, months []int) (string, error)
 	y, m := start.Year(), int(start.Month())
 
 	for i := 0; i < 100; i++ { // запас в 100 месяцев — теоретически хватает с огромным избытком
-		if len(months) > 0 && !contains(months, m) {
+		if len(months) > 0 && !slices.Contains(months, m) {
 			y, m = nextMonth(y, m)
 			continue
 		}
@@ -181,15 +182,6 @@ func parseDaysOfMonth(s string) ([]int, error) {
 		days = append(days, n)
 	}
 	return days, nil
-}
-
-func contains(list []int, v int) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // lastDayOfMonth возвращает число дней в месяце (учитывая високосный год)

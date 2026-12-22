@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -15,48 +16,40 @@ func addTaskHandler(w http.ResponseWriter, r *http.Request) {
 	var task db.Task
 
 	if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
-		writeJson(w, map[string]string{"error": "ошибка десериализации JSON"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "ошибка десериализации JSON: " + err.Error()})
 		return
 	}
 
 	if task.Title == "" {
-		writeJson(w, map[string]string{"error": "Не указан заголовок задачи"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан заголовок задачи"})
 		return
 	}
 
 	if err := checkDate(&task); err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
-	}
-
-	// Проверяем правило повторения, если оно указано
-	if task.Repeat != "" {
-		if _, err := nextdate.NextDate(time.Now(), task.Date, task.Repeat); err != nil {
-			writeJson(w, map[string]string{"error": err.Error()})
-			return
-		}
 	}
 
 	// Добавляем в базу
 	id, err := db.AddTask(&task)
 	if err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		log.Println("ошибка добавления задачи:", err)
+		writeJson(w, http.StatusInternalServerError, map[string]string{"error": "Внутренняя ошибка"})
 		return
 	}
 
-	writeJson(w, map[string]string{"id": fmt.Sprintf("%d", id)})
+	writeJson(w, http.StatusOK, map[string]string{"id": fmt.Sprintf("%d", id)})
 }
-
 
 // checkDate проверяет и при необходимости исправляет дату задачи
 func checkDate(task *db.Task) error {
 	now := time.Now()
 
 	if len(task.Date) == 0 {
-		task.Date = now.Format(DateFormat)
+		task.Date = now.Format(nextdate.DateFormat)
 	}
 
-	t, err := time.Parse(DateFormat, task.Date)
+	t, err := time.Parse(nextdate.DateFormat, task.Date)
 	if err != nil {
 		return err
 	}
@@ -71,7 +64,7 @@ func checkDate(task *db.Task) error {
 
 	if nextdate.AfterNow(now, t) {
 		if len(task.Repeat) == 0 {
-			task.Date = now.Format(DateFormat) // без повтора — сегодня
+			task.Date = now.Format(nextdate.DateFormat) // без повтора — сегодня
 		} else {
 			task.Date = next // с повтором — следующая дата выполнения
 		}
